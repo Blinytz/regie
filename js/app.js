@@ -94,7 +94,7 @@ function ecranReglages() {
   <label class="champ">Heure de sortie<input type="time" name="heure" value="${E(r.heure || '17:30')}" required></label>
   <label class="champ">Vidéos par jour<select name="par_jour">${[1, 2, 3].map((n) => `<option ${n === (r.par_jour || 1) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   <label class="champ">M’alerter quand il reste ce nombre de jours<input type="number" name="seuil_stock" min="1" max="30" value="${E(r.seuil_stock ?? 5)}" required></label>
-  <label class="champ">Dépense maximum par mois, en dollars<input type="number" name="plafond" min="1" max="20" step="0.5" value="${E(r.plafond ?? 5)}" required></label><p class="doux" style="margin-top:6px">Au-delà, la fabrication s’arrête jusqu’au mois suivant. Les vidéos prêtes continuent de sortir. Ce réglage ne recharge pas ton crédit chez Google.</p>
+  <label class="champ">Dépense maximum par mois, en dollars<input type="number" name="plafond" min="1" max="30" step="0.5" value="${E(r.plafond ?? 5)}" required></label><p class="doux" style="margin-top:6px">Au-delà, la fabrication s’arrête jusqu’au mois suivant. Les vidéos prêtes continuent de sortir. Ce réglage ne recharge pas ton crédit chez Google.</p>
   <button class="btn" style="margin-top:16px;width:100%">Enregistrer</button></form>
   <div style="margin-top:12px">${carteCredit()}</div>
   <div class="carte" style="margin-top:12px"><label class="inter"><span><b>Notifications</b><br><span class="doux">Crédit à recharger, stock bas, vidéo sortie, panne.</span></span><input type="checkbox" id="notif"></label></div>
