@@ -1,4 +1,5 @@
 import { SERVEUR, appel, connexion, deconnexion, estConnecte } from './serveur.js';
+const FACTURATION = 'https://aistudio.google.com/billing';
 const $ = (s, r = document) => r.querySelector(s), scene = $('#scene'), nav = $('#onglets');
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CLE = 'regie_copie'; const copie = () => { try { return JSON.parse(localStorage.getItem(CLE)); } catch { return null; } };
@@ -39,10 +40,18 @@ function accueil() {
   return `<h1>${E(c.length === 1 ? c[0][1].nom : 'Toutes les chaînes')}</h1><p class="doux">${r.passage ? 'Dernier passage de la machine : ' + quand(r.passage) : 'La machine n’est pas encore passée.'}</p>${chaines()}
   ${s ? `<button class="carte suite" data-v="${E(s.id)}">${img(s)}<span><span class="doux">Prochaine vidéo, ${quand(yt(s).prevue)}</span><b>${E(s.titre)}</b></span></button>`
     : `<div class="carte" style="margin-top:16px"><h3>Aucune vidéo programmée</h3><p class="doux">${reglages().automatique ? 'La machine remplira le programme à son prochain passage.' : 'Choisis une vidéo prête pour la programmer, ou active la publication automatique.'}</p><div class="rang"><button class="btn" data-o="videos">Choisir une vidéo</button><button class="btn clair" data-o="reglages">Réglages</button></div></div>`}
-  ${r.alertes.length ? `<h2>À regarder</h2>${r.alertes.map((a) => `<p class="alerte ${E(a.niveau)}">${E(a.texte)}</p>`).join('')}` : ''}
+  ${r.alertes.some((a) => a.type !== 'credit') ? `<h2>À regarder</h2>${r.alertes.filter((a) => a.type !== 'credit').map((a) => `<p class="alerte ${E(a.niveau)}">${E(a.texte)}</p>`).join('')}` : ''}
   <h2>Réserves</h2><div class="jauges"><div class="carte"><div class="l"><span>Vidéos d’avance</span><strong>${jours} jour${jours > 1 ? 's' : ''}</strong></div><p class="doux">${stock} vidéo${stock > 1 ? 's' : ''} prête${stock > 1 ? 's' : ''} ou programmée${stock > 1 ? 's' : ''}</p><div class="barre${jours <= (reglages().seuil_stock ?? 5) ? ' haut' : ''}"><i style="width:${Math.min(100, jours * 100 / 14)}%"></i></div></div>
   <div class="carte"><div class="l"><span>Dépensé ce mois-ci</span><strong>${usd(dep.mois)}</strong></div><p class="doux">sur ${usd(dep.plafond)} au maximum</p><div class="barre${part > 80 ? ' haut' : ''}"><i style="width:${part}%"></i></div></div></div>
+  ${(() => { const r = credit(); return r != null && r / 0.2 / (reglages().par_jour || 1) <= 10 ? `<h2>À recharger bientôt</h2>${carteCredit()}` : ''; })()}
   ${ordresRecents()}`;
+}
+const credit = () => { const c = D.etat.credit || { solde: 0, depense: 0 }, tot = resume().depenses?.total; return tot == null ? null : Math.max(0, c.solde - (tot - c.depense)); };
+function carteCredit() {
+  const r = credit(); if (r == null) return ''; const n = Math.floor(r / 0.2), j = Math.floor(n / (reglages().par_jour || 1));
+  return `<div class="carte" id="credit"><div class="l"><h3 style="margin:0">Crédit Google</h3><strong>environ ${usd(r)}</strong></div><p class="doux">De quoi fabriquer à peu près ${n} vidéo${n > 1 ? 's' : ''}, soit ${j} jour${j > 1 ? 's' : ''}.</p><div class="barre${j <= 10 ? ' haut' : ''}"><i style="width:${Math.min(100, j * 100 / 30)}%"></i></div>
+  <div class="rang" style="margin-top:14px"><a class="btn" style="text-align:center;text-decoration:none" href="${FACTURATION}" target="_blank" rel="noopener">1. Acheter du crédit</a><button class="btn clair" data-recharge>2. J’ai rechargé</button></div>
+  <form id="frecharge" hidden><label class="champ">Montant acheté, en dollars<input type="number" name="m" min="1" max="100" step="0.01" value="5" required></label><button class="btn" style="margin-top:12px;width:100%">Noter la recharge</button><button type="button" class="btn clair" style="margin-top:8px;width:100%" data-solde>Entrer plutôt le solde affiché par Google</button></form></div>`;
 }
 const chaines = () => { const k = Object.entries(resume().chaines); return k.length > 1 ? `<div class="puces"><button data-ch="" aria-pressed="${!chaine}">Toutes</button>${k.map(([i, c]) => `<button data-ch="${E(i)}" aria-pressed="${chaine === i}">${E(c.nom)}</button>`).join('')}</div>` : ''; };
 const NOMS = { programmer: 'Programmer', publier: 'Publier', retirer: 'Repasser en privé', consigne: 'Consigne' };
@@ -87,6 +96,8 @@ function ecranReglages() {
   <label class="champ">M’alerter quand il reste ce nombre de jours<input type="number" name="seuil_stock" min="1" max="30" value="${E(r.seuil_stock ?? 5)}" required></label>
   <label class="champ">Dépense maximum par mois, en dollars<input type="number" name="plafond" min="1" max="20" step="0.5" value="${E(r.plafond ?? 5)}" required></label><p class="doux" style="margin-top:6px">Au-delà, la fabrication s’arrête jusqu’au mois suivant. Les vidéos prêtes continuent de sortir. Ce réglage ne recharge pas ton crédit chez Google.</p>
   <button class="btn" style="margin-top:16px;width:100%">Enregistrer</button></form>
+  <div style="margin-top:12px">${carteCredit()}</div>
+  <div class="carte" style="margin-top:12px"><label class="inter"><span><b>Notifications</b><br><span class="doux">Crédit à recharger, stock bas, vidéo sortie, panne.</span></span><input type="checkbox" id="notif"></label></div>
   <div class="carte" style="margin-top:12px"><h3>Consigne générale</h3><label class="champ" style="font-weight:400;margin:0">Pour toutes les vidéos à venir<textarea id="cons"></textarea></label><button class="btn" style="margin-top:12px" data-cons="">Envoyer la consigne</button></div>
   <div class="carte" style="margin-top:12px"><h3>Dépenses par mois</h3>${Object.entries(h).reverse().map(([m, x]) => `<div class="inter"><span>${new Date(m + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</span><b>${usd(x)}</b></div>`).join('') || '<p class="doux">Rien pour l’instant.</p>'}</div>
   <p class="doux" style="margin-top:16px">La machine passe quatre fois par jour, vers 7 h, 12 h 40, 16 h 40 et 20 h 40. Tes demandes sont traitées à ce moment-là.</p><button class="btn clair" id="sortir" style="width:100%">Me déconnecter</button>`;
@@ -101,6 +112,7 @@ function dessiner(haut) {
   const v = ouverte && D.videos.find((x) => x.id === ouverte); if (ouverte && !v) ouverte = null;
   nav.hidden = false; nav.innerHTML = Object.entries(I).map(([k, [n, p]]) => `<button data-o="${k}" ${(v ? 'videos' : vue) === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</button>`).join('');
   scene.innerHTML = v ? fiche(v) : { accueil, videos: liste, chiffres, reglages: ecranReglages }[vue](); affiches(); if (haut) scrollTo(0, 0);
+  if ($('#notif')) abonnement().then((a) => { if ($('#notif')) $('#notif').checked = !!a && Notification.permission === 'granted'; }).catch(() => {});
   if (v?.fichiers.legere) signer([v.fichiers.legere, v.fichiers.affiche]).then(([u, a]) => { const x = $('video'); if (x && ouverte === v.id && u) { if (a) x.poster = a; x.src = u; } }).catch(() => avis('Vidéo indisponible hors connexion'));
 }
 const aller = (h) => { if (location.hash !== h) location.hash = h; else lire(); };
@@ -111,6 +123,8 @@ const copier = async (t) => { try { await navigator.clipboard.writeText(t); retu
 document.addEventListener('click', async (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset, video = (i) => D.videos.find((x) => x.id === i);
   if (d.o) aller('#' + d.o); else if (d.v) aller('#v/' + encodeURIComponent(d.v)); else if (d.f) { filtre = d.f; dessiner(); } else if ('ch' in d) { chaine = d.ch; dessiner(); }
+  else if ('recharge' in d) { const f = $('#frecharge'); f.hidden = !f.hidden; if (!f.hidden) f.m.focus(); }
+  else if ('solde' in d) { const f = $('#frecharge'); f.dataset.mode = 'solde'; f.m.value = (credit() || 0).toFixed(2); f.m.min = 0; $('label', f).firstChild.textContent = 'Solde affiché par Google, en dollars'; b.hidden = true; }
   else if (d.annuler) essai(b, async () => { await appel(`/rest/v1/studio_ordres?id=eq.${d.annuler}&etat=eq.attente`, { method: 'DELETE' }); await charger(); }, 'Demande annulée');
   else if (d.prog) { const h = $('#heure').value; if (!h || new Date(h) < Date.now() + 18e5) return avis('Choisis une heure à venir, dans au moins trente minutes'); essai(b, () => ordonner('programmer', d.prog, { heure: h.replace('T', ' ').slice(0, 16) }), 'Demande envoyée'); }
   else if (d.retirer) { if (confirm('La vidéo ne sera plus visible du public sur YouTube. Continuer ?')) essai(b, () => ordonner('retirer', d.retirer), 'Demande envoyée'); }
@@ -126,7 +140,22 @@ document.addEventListener('click', async (ev) => {
 // L'interrupteur s'enregistre tout de suite : pas besoin d'appuyer sur « Enregistrer »
 document.addEventListener('change', async (ev) => { const c = ev.target; if (c.name !== 'automatique') return; c.disabled = true; try { await charger(); await ecrireEtat('reglages', { ...reglages(), automatique: c.checked }); avis(c.checked ? 'Publication automatique activée' : 'Publication automatique arrêtée'); } catch (e) { c.checked = !c.checked; avis('Ça n’a pas marché : ' + e.message); } c.disabled = false; });
 document.addEventListener('change', async (ev) => { const k = ev.target.dataset?.poste; if (!k) return; const p = structuredClone(postes()), x = p[ouverte] ??= {}; if (ev.target.checked) x[k] = new Date().toISOString(); else delete x[k]; try { await ecrireEtat('postes', p); avis('Noté'); } catch (e) { ev.target.checked = !ev.target.checked; avis('Ça n’a pas marché : ' + e.message); } });
+document.addEventListener('submit', (ev) => { const f = ev.target; if (f.id !== 'frecharge') return; ev.preventDefault(); const m = +f.m.value; essai($('button', f), async () => { await charger(); await ecrireEtat('credit', { solde: +(f.dataset.mode === 'solde' ? m : (credit() || 0) + m).toFixed(3), depense: resume().depenses.total, date: new Date().toISOString() }); }, 'Crédit mis à jour'); });
 document.addEventListener('submit', async (ev) => { if (ev.target.id !== 'reg') return; ev.preventDefault(); const f = ev.target; essai($('button', f), () => ecrireEtat('reglages', { ...reglages(), automatique: f.automatique.checked, heure: f.heure.value, par_jour: +f.par_jour.value, seuil_stock: +f.seuil_stock.value, plafond: +f.plafond.value }), 'Réglages enregistrés'); });
+/* Notifications : la clé publique vient du serveur, l'abonnement est rangé dans Supabase */
+const octets = (s) => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+async function abonnement() { const r = await navigator.serviceWorker?.getRegistration(); return r?.pushManager?.getSubscription(); }
+async function notifier(oui) {
+  if (!('PushManager' in window)) throw new Error('installe d’abord l’application depuis Chrome');
+  const a = await abonnement();
+  if (!oui) { if (a) { await appel(`/rest/v1/studio_push?endpoint=eq.${encodeURIComponent(a.endpoint)}`, { method: 'DELETE' }); await a.unsubscribe(); } return; }
+  if (await Notification.requestPermission() !== 'granted') throw new Error('autorise les notifications de Studio dans les réglages du téléphone');
+  const { cle } = await (await fetch(SERVEUR.url + '/functions/v1/studio-robot')).json(), r = await navigator.serviceWorker.ready;
+  const s = a || await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: octets(cle) });
+  await appel('/rest/v1/studio_push', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ endpoint: s.endpoint, abonnement: s.toJSON(), maj: new Date().toISOString() }) });
+  r.showNotification('Studio', { body: 'Les notifications sont activées.', icon: 'icons/icon-192.png', tag: 'essai' });
+}
+document.addEventListener('change', async (ev) => { const c = ev.target; if (c.id !== 'notif') return; c.disabled = true; try { await notifier(c.checked); avis(c.checked ? 'Notifications activées' : 'Notifications arrêtées'); } catch (e) { c.checked = !c.checked; avis('Ça n’a pas marché : ' + e.message); } c.disabled = false; });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estConnecte()) rafraichir(); });
 lire(); if (estConnecte()) rafraichir();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
