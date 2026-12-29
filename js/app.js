@@ -81,11 +81,11 @@ function chiffres() {
 }
 function ecranReglages() {
   const r = reglages(), h = resume().depenses?.historique || {};
-  return `<h1>Réglages</h1><form id="reg" class="carte" style="margin-top:14px"><label class="inter"><span><b>Publication automatique</b><br><span class="doux">La machine programme seule les vidéos validées, avec deux jours d’avance.</span></span><input type="checkbox" name="automatique" ${r.automatique ? 'checked' : ''}></label>
+  return `<h1>Réglages</h1><form id="reg" class="carte" style="margin-top:14px"><label class="inter"><span><b>Publication automatique</b><br><span class="doux">La machine programme seule les vidéos validées, avec deux jours d’avance. Enregistré dès que tu touches le bouton.</span></span><input type="checkbox" name="automatique" ${r.automatique ? 'checked' : ''}></label>
   <label class="champ">Heure de sortie<input type="time" name="heure" value="${E(r.heure || '17:30')}" required></label>
   <label class="champ">Vidéos par jour<select name="par_jour">${[1, 2, 3].map((n) => `<option ${n === (r.par_jour || 1) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
   <label class="champ">M’alerter quand il reste ce nombre de jours<input type="number" name="seuil_stock" min="1" max="30" value="${E(r.seuil_stock ?? 5)}" required></label>
-  <button class="btn" style="margin-top:16px;width:100%">Enregistrer</button></form>
+  <button class="btn" style="margin-top:16px;width:100%">Enregistrer l’heure et le rythme</button></form>
   <div class="carte" style="margin-top:12px"><h3>Consigne générale</h3><label class="champ" style="font-weight:400;margin:0">Pour toutes les vidéos à venir<textarea id="cons"></textarea></label><button class="btn" style="margin-top:12px" data-cons="">Envoyer la consigne</button></div>
   <div class="carte" style="margin-top:12px"><h3>Dépenses par mois</h3>${Object.entries(h).reverse().map(([m, x]) => `<div class="inter"><span>${new Date(m + '-15').toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</span><b>${usd(x)}</b></div>`).join('') || '<p class="doux">Rien pour l’instant.</p>'}</div>
   <p class="doux" style="margin-top:16px">La machine passe quatre fois par jour, vers 7 h, 12 h 40, 16 h 40 et 20 h 40. Tes demandes sont traitées à ce moment-là.</p><button class="btn clair" id="sortir" style="width:100%">Me déconnecter</button>`;
@@ -122,6 +122,8 @@ document.addEventListener('click', async (ev) => {
     try { const [u] = await signer([v.fichiers.pleine]), r = await fetch(u); if (!r.ok) throw new Error('fichier introuvable'); pret = { id: v.id, f: new File([await r.blob()], v.id.split('/')[1] + '.mp4', { type: 'video/mp4' }) }; if (b.isConnected) { b.textContent = 'Partager'; b.disabled = false; } } catch (e) { b.textContent = 'Préparer la vidéo'; b.disabled = false; avis('Ça n’a pas marché : ' + e.message); }
   } else if (b.id === 'sortir') { deconnexion(); localStorage.removeItem(CLE); D = { videos: [], etat: {}, ordres: [], releves: [] }; dessiner(); }
 });
+// L'interrupteur s'enregistre tout de suite : pas besoin d'appuyer sur « Enregistrer »
+document.addEventListener('change', async (ev) => { const c = ev.target; if (c.name !== 'automatique') return; c.disabled = true; try { await charger(); await ecrireEtat('reglages', { ...reglages(), automatique: c.checked }); avis(c.checked ? 'Publication automatique activée' : 'Publication automatique arrêtée'); } catch (e) { c.checked = !c.checked; avis('Ça n’a pas marché : ' + e.message); } c.disabled = false; });
 document.addEventListener('change', async (ev) => { const k = ev.target.dataset?.poste; if (!k) return; const p = structuredClone(postes()), x = p[ouverte] ??= {}; if (ev.target.checked) x[k] = new Date().toISOString(); else delete x[k]; try { await ecrireEtat('postes', p); avis('Noté'); } catch (e) { ev.target.checked = !ev.target.checked; avis('Ça n’a pas marché : ' + e.message); } });
 document.addEventListener('submit', async (ev) => { if (ev.target.id !== 'reg') return; ev.preventDefault(); const f = ev.target; essai($('button', f), () => ecrireEtat('reglages', { ...reglages(), automatique: f.automatique.checked, heure: f.heure.value, par_jour: +f.par_jour.value, seuil_stock: +f.seuil_stock.value }), 'Réglages enregistrés'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && estConnecte()) rafraichir(); });
