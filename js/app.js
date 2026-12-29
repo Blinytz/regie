@@ -37,7 +37,7 @@ async function ordonner(type, video, donnees = {}) { await appel('/rest/v1/studi
 function accueil() {
   const r = resume(), v = videos(), prog = v.filter((x) => x.etat === 'programmee').sort((a, b) => yt(a).prevue.localeCompare(yt(b).prevue)), s = prog[0], c = Object.entries(r.chaines).filter(([k]) => !chaine || k === chaine), dep = r.depenses || {}, part = Math.min(100, 100 * (dep.mois || 0) / (dep.plafond || 5));
   const jours = c.reduce((a, [, k]) => a + k.jours, 0), stock = c.reduce((a, [, k]) => a + k.stock + k.programmees, 0);
-  return `<h1>${E(c.length === 1 ? c[0][1].nom : 'Toutes les chaînes')}</h1><p class="doux">${r.passage ? 'Dernier passage de la machine : ' + quand(r.passage) : 'La machine n’est pas encore passée.'}</p>${chaines()}
+  return `<h1>${E(c.length === 1 ? c[0][1].nom : 'Toutes les chaînes')}</h1><p class="doux">${r.passage ? 'Dernier passage de la machine : ' + quand(r.passage) : 'La machine n’est pas encore passée.'}</p><button class="btn clair" id="actualiser" style="margin-top:6px">Actualiser maintenant</button>${chaines()}
   ${s ? `<button class="carte suite" data-v="${E(s.id)}">${img(s)}<span><span class="doux">Prochaine vidéo, ${quand(yt(s).prevue)}</span><b>${E(s.titre)}</b></span></button>`
     : `<div class="carte" style="margin-top:16px"><h3>Aucune vidéo programmée</h3><p class="doux">${reglages().automatique ? 'La machine remplira le programme à son prochain passage.' : 'Choisis une vidéo prête pour la programmer, ou active la publication automatique.'}</p><div class="rang"><button class="btn" data-o="videos">Choisir une vidéo</button><button class="btn clair" data-o="reglages">Réglages</button></div></div>`}
   ${r.alertes.some((a) => a.type !== 'credit') ? `<h2>À regarder</h2>${r.alertes.filter((a) => a.type !== 'credit').map((a) => `<p class="alerte ${E(a.niveau)}">${E(a.texte)}</p>`).join('')}` : ''}
@@ -135,6 +135,13 @@ document.addEventListener('click', async (ev) => {
     if (pret?.id === v.id) { await copier(legende(v)); if (navigator.canShare?.({ files: [pret.f] })) navigator.share({ files: [pret.f] }).catch(() => {}); else { const a = document.createElement('a'); a.href = URL.createObjectURL(pret.f); a.download = pret.f.name; a.click(); avis('Vidéo enregistrée, légende copiée'); } return; }
     b.disabled = true; b.textContent = 'Préparation…';
     try { const [u] = await signer([v.fichiers.pleine]), r = await fetch(u); if (!r.ok) throw new Error('fichier introuvable'); pret = { id: v.id, f: new File([await r.blob()], v.id.split('/')[1] + '.mp4', { type: 'video/mp4' }) }; if (b.isConnected) { b.textContent = 'Partager'; b.disabled = false; } } catch (e) { b.textContent = 'Préparer la vidéo'; b.disabled = false; avis('Ça n’a pas marché : ' + e.message); }
+  } else if (b.id === 'actualiser') {
+    const avant = resume().passage, texte = (x) => { const y = $('#actualiser'); if (y) { y.textContent = x; y.disabled = x !== 'Actualiser maintenant'; } };
+    texte('La machine passe, environ une minute…');
+    try { await appel('/functions/v1/studio-reveil', { method: 'POST', body: '{}' }); let ok = false;
+      for (let k = 0; k < 24 && !ok; k++) { await new Promise((f) => setTimeout(f, 8000)); await charger(); ok = resume().passage !== avant; }
+      if (ok) { if (!ouverte && vue === 'accueil') dessiner(); avis('Chiffres à jour'); } else avis('La machine n’a pas encore répondu, réessaie dans quelques minutes'); } catch (e) { avis('Ça n’a pas marché : ' + e.message); }
+    texte('Actualiser maintenant');
   } else if (b.id === 'sortir') { deconnexion(); localStorage.removeItem(CLE); D = { videos: [], etat: {}, ordres: [], releves: [] }; dessiner(); }
 });
 // L'interrupteur s'enregistre tout de suite : pas besoin d'appuyer sur « Enregistrer »
