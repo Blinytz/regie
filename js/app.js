@@ -111,7 +111,7 @@ function entree(err = '') {
 const I = { accueil: ['Accueil', '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'], videos: ['Vidéos', '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="m10.500 9 4 3-4 3z"/>'], chiffres: ['Chiffres', '<path d="M5 20V11M12 20V4M19 20v-6"/>'], reglages: ['Réglages', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'] };
 function dessiner(haut) {
   if (!estConnecte()) return entree();
-  const v = ouverte && D.videos.find((x) => x.id === ouverte); if (ouverte && !v) ouverte = null;
+  const v = ouverte && D.videos.map(sortie).find((x) => x.id === ouverte); if (ouverte && !v) ouverte = null;
   nav.hidden = false; nav.innerHTML = Object.entries(I).map(([k, [n, p]]) => `<button data-o="${k}" ${(v ? 'videos' : vue) === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</button>`).join('');
   scene.innerHTML = v ? fiche(v) : { accueil, videos: liste, chiffres, reglages: ecranReglages }[vue](); affiches(); if (haut) scrollTo(0, 0);
   if ($('#notif')) abonnement().then((a) => { if ($('#notif')) $('#notif').checked = !!a && Notification.permission === 'granted'; }).catch(() => {});
