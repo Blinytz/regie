@@ -11,7 +11,9 @@ const quand = (d) => { const x = new Date(d), j = (t) => new Date(t).toLocaleDat
   return (j(x) === j(n) ? 'aujourd’hui' : j(x) === j(n + 864e5) ? 'demain' : j(x) === j(n - 864e5) ? 'hier' : x.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })) + ' à ' + h; };
 const avis = (t) => { $('#avis').innerHTML = `<p>${E(t)}</p>`; clearTimeout(avis.t); avis.t = setTimeout(() => { $('#avis').innerHTML = ''; }, 4000); };
 const resume = () => D.etat.resume || { chaines: {}, alertes: [], depenses: {} }, reglages = () => D.etat.reglages || {}, postes = () => D.etat.postes || {};
-const videos = () => D.videos.filter((v) => !chaine || v.chaine === chaine);
+// YouTube publie seul à l'heure dite : on n'attend pas le passage suivant pour l'afficher.
+const sortie = (v) => (v.etat === 'programmee' && yt(v)?.prevue && new Date(yt(v).prevue) <= new Date() ? { ...v, etat: 'publiee' } : v);
+const videos = () => D.videos.filter((v) => !chaine || v.chaine === chaine).map(sortie);
 const yt = (v) => v.en_ligne?.youtube, attente = (id) => D.ordres.filter((o) => o.video === id && ['attente', 'en_cours'].includes(o.etat));
 
 /* Images et vidéos privées : adresses signées, valables une heure */
