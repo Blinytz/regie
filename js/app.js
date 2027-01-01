@@ -25,6 +25,9 @@ async function signer(chemins) {
   return chemins.map((c) => signees.get(c)?.url);
 }
 async function affiches() { const i = [...document.querySelectorAll('img[data-c]')]; try { const u = await signer(i.map((x) => x.dataset.c)); i.forEach((x, k) => { if (u[k]) x.src = u[k]; }); } catch {} }
+// Le compte à utiliser : logo, nom et couleur viennent du serveur, jamais écrits ici.
+const compte = (v) => resume().chaines[v.chaine] || { nom: v.chaine }, teinte = (c) => `style="background:${E(c.couleur || '#333')};color:${E(c.encre || '#fff')}"`;
+const pastille = (v) => { const c = compte(v); return `<span class="compte" ${teinte(c)}>${c.logo ? `<img src="${E(c.logo)}" alt="">` : ''}${E(c.nom)}</span>`; };
 const img = (v) => v?.fichiers?.affiche ? `<img data-c="${E(v.fichiers.affiche)}" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E">` : '<span class="vide"></span>';
 
 async function charger() {
@@ -36,11 +39,17 @@ async function rafraichir() { try { await charger(); if (!document.activeElement
 const ecrireEtat = async (cle, donnees) => { await appel('/rest/v1/studio_etat', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ cle, donnees, maj: new Date().toISOString() }) }); D.etat[cle] = donnees; };
 async function ordonner(type, video, donnees = {}) { await appel('/rest/v1/studio_ordres', { method: 'POST', body: JSON.stringify({ type, video, donnees }) }); await charger(); }
 
+// À poster à la main aujourd'hui : une vidéo par compte, la plus ancienne qui attend.
+function aPoster() {
+  const jour = (t) => new Date(t).toLocaleDateString('sv-SE'), auj = jour(Date.now()), fait = new Set(D.videos.filter((v) => v.poster_le && postes()[v.id]?.tiktok && jour(postes()[v.id].tiktok) === auj).map((v) => v.chaine)), r = {};
+  for (const v of videos().filter((x) => x.etat === 'validee' && x.poster_le && x.poster_le <= auj).sort((a, b) => a.poster_le.localeCompare(b.poster_le))) if (!fait.has(v.chaine)) r[v.chaine] ??= v;
+  const l = Object.values(r); return l.length ? `<h2>À poster aujourd’hui</h2>${l.map((v) => `<button class="carte suite poster" data-v="${E(v.id)}">${img(v)}<span>${pastille(v)}<b>${E(v.titre)}</b></span></button>`).join('')}` : '';
+}
 function accueil() {
   const r = resume(), v = videos(), prog = v.filter((x) => x.etat === 'programmee').sort((a, b) => yt(a).prevue.localeCompare(yt(b).prevue)), s = prog[0], c = Object.entries(r.chaines).filter(([k]) => !chaine || k === chaine), dep = r.depenses || {}, part = Math.min(100, 100 * (dep.mois || 0) / (dep.plafond || 5));
   const jours = c.reduce((a, [, k]) => a + k.jours, 0), stock = c.reduce((a, [, k]) => a + k.stock + k.programmees, 0);
-  return `<h1>${E(c.length === 1 ? c[0][1].nom : 'Toutes les chaînes')}</h1><p class="doux">${r.passage ? 'Dernier passage de la machine : ' + quand(r.passage) : 'La machine n’est pas encore passée.'}</p><button class="btn clair" id="actualiser" style="margin-top:6px">Actualiser maintenant</button>${chaines()}
-  ${s ? `<button class="carte suite" data-v="${E(s.id)}">${img(s)}<span><span class="doux">Prochaine vidéo, ${quand(yt(s).prevue)}</span><b>${E(s.titre)}</b></span></button>`
+  return `<h1>${E(c.length === 1 ? c[0][1].nom : 'Toutes les chaînes')}</h1><p class="doux">${r.passage ? 'Dernier passage de la machine : ' + quand(r.passage) : 'La machine n’est pas encore passée.'}</p><button class="btn clair" id="actualiser" style="margin-top:6px">Actualiser maintenant</button>${chaines()}${aPoster()}
+  ${s ? `<button class="carte suite" data-v="${E(s.id)}">${img(s)}<span>${pastille(s)}<span class="doux">Prochaine vidéo, ${quand(yt(s).prevue)}</span><b>${E(s.titre)}</b></span></button>`
     : `<div class="carte" style="margin-top:16px"><h3>Aucune vidéo programmée</h3><p class="doux">${reglages().automatique ? 'La machine remplira le programme à son prochain passage.' : 'Choisis une vidéo prête pour la programmer, ou active la publication automatique.'}</p><div class="rang"><button class="btn" data-o="videos">Choisir une vidéo</button><button class="btn clair" data-o="reglages">Réglages</button></div></div>`}
   ${r.alertes.some((a) => a.type !== 'credit') ? `<h2>À regarder</h2>${r.alertes.filter((a) => a.type !== 'credit').map((a) => `<p class="alerte ${E(a.niveau)}">${E(a.texte)}</p>`).join('')}` : ''}
   <h2>Réserves</h2><div class="jauges"><div class="carte"><div class="l"><span>Vidéos d’avance</span><strong>${jours} jour${jours > 1 ? 's' : ''}</strong></div><p class="doux">${stock} vidéo${stock > 1 ? 's' : ''} prête${stock > 1 ? 's' : ''} ou programmée${stock > 1 ? 's' : ''}</p><div class="barre${jours <= (reglages().seuil_stock ?? 5) ? ' haut' : ''}"><i style="width:${Math.min(100, jours * 100 / 14)}%"></i></div></div>
@@ -64,7 +73,7 @@ function ordresRecents() {
 function liste() {
   const f = { tout: () => true, prete: (v) => ['validee', 'prete', 'privee'].includes(v.etat), programmee: (v) => v.etat === 'programmee', publiee: (v) => ['publiee', 'postee'].includes(v.etat), bloquee: (v) => ['bloquee', 'retenue', 'fabrication'].includes(v.etat) }, l = videos().filter(f[filtre]);
   return `<h1>Vidéos</h1>${chaines()}<div class="puces">${[['tout', 'Toutes'], ['prete', 'Prêtes'], ['programmee', 'Programmées'], ['publiee', 'Publiées'], ['bloquee', 'À revoir']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${filtre === k}">${n} (${videos().filter(f[k]).length})</button>`).join('')}</div>
-  ${l.length ? `<div class="grille">${l.map((v) => `<button class="vid" data-v="${E(v.id)}">${img(v)}<b>${E(v.titre)}</b><span class="etat ${v.etat}">${ETATS[v.etat]}</span></button>`).join('')}</div>` : '<p class="carte">Aucune vidéo ici pour l’instant.</p>'}`;
+  ${l.length ? `<div class="grille">${l.map((v) => `<button class="vid" data-v="${E(v.id)}">${img(v)}${pastille(v)}<b>${E(v.titre)}</b><span class="etat ${v.etat}">${ETATS[v.etat]}</span></button>`).join('')}</div>` : '<p class="carte">Aucune vidéo ici pour l’instant.</p>'}`;
 }
 const legende = (v) => v.legende || `${v.titre}\n\n${v.description}\n\n${v.mots_cles.map((m) => '#' + m).join(' ')}`;
 const demainA = () => { const d = new Date(Date.now() + 864e5), h = reglages().heure || '17:30'; return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${h}`; };
@@ -76,11 +85,11 @@ function fiche(v) {
     : v.etat === 'programmee' ? `<p>Sortie prévue ${quand(y.prevue)}.</p><button class="btn clair" data-retirer="${E(v.id)}" data-doux="1">Ne pas publier</button>`
     : v.etat === 'publiee' ? `<div class="rang"><a class="btn clair" style="text-align:center;text-decoration:none" href="${E(y.adresse)}" target="_blank" rel="noopener">Voir sur YouTube</a><button class="btn danger" data-retirer="${E(v.id)}">Repasser en privé</button></div>`
     : `<p>${v.etat === 'bloquee' ? 'Le critique bloque cette vidéo : ' + E(v.raisons.join(' ; ')) : 'La vidéo n’est pas terminée.'}</p>`;
-  return `<button class="retour" data-o="videos">‹ Vidéos</button><h1>${E(v.titre)}</h1><p><span class="etat ${v.etat}">${ETATS[v.etat]}</span></p>
+  return `<button class="retour" data-o="videos">‹ Vidéos</button><div class="bandeau" ${teinte(compte(v))}>${compte(v).logo ? `<img src="${E(compte(v).logo)}" alt="">` : ''}<span>À poster sur le compte<b>${E(compte(v).nom)}</b></span></div><h1>${E(v.titre)}</h1><p><span class="etat ${v.etat}">${ETATS[v.etat]}</span></p>
   <div class="fiche" style="margin-top:14px"><div>${v.fichiers.legere ? '<video controls playsinline preload="metadata"></video>' : '<p class="carte">Pas encore de fichier à regarder.</p>'}</div><div>
   <div class="carte"><h3>YouTube</h3>${publier}</div>
-  ${v.fichiers.pleine ? `<div class="carte"><h3>Les autres réseaux, à la main</h3><p class="doux">Prépare la vidéo, puis partage-la vers l’application voulue. La légende est copiée en même temps, il suffit de la coller.</p><div class="rang"><button class="btn" data-part="${E(v.id)}">Préparer la vidéo</button><button class="btn clair" data-copie="${E(v.id)}">Copier la légende</button></div>${v.legende ? `<details><summary style="min-height:44px;padding-top:10px">Lire la légende</summary><p style="white-space:pre-line">${E(v.legende)}</p></details>` : ''}
-  ${Object.entries(RESEAUX).map(([k, n]) => `<label class="inter"><span>Postée sur ${n}${p[k] ? `<br><span class="doux">${quand(p[k])}</span>` : ''}</span><input type="checkbox" data-poste="${k}" ${p[k] ? 'checked' : ''}></label>`).join('')}</div>` : ''}
+  ${v.fichiers.pleine ? `<div class="carte"><h3>À la main, sur le compte ${E(compte(v).nom)}</h3><p class="doux">Avant de publier, vérifie que TikTok ou Instagram est bien ouvert sur <b>${E(compte(v).nom)}</b>. Prépare la vidéo, puis partage-la vers l’application voulue. La légende est copiée en même temps, il suffit de la coller.</p><div class="rang"><button class="btn" data-part="${E(v.id)}">Préparer pour ${E(compte(v).nom)}</button><button class="btn clair" data-copie="${E(v.id)}">Copier la légende</button></div>${v.legende ? `<details><summary style="min-height:44px;padding-top:10px">Lire la légende</summary><p style="white-space:pre-line">${E(v.legende)}</p></details>` : ''}
+  ${Object.entries(RESEAUX).map(([k, n]) => `<label class="inter"><span>Postée sur ${n}, compte ${E(compte(v).pseudos?.[k] || compte(v).nom)}${p[k] ? `<br><span class="doux">${quand(p[k])}</span>` : ''}</span><input type="checkbox" data-poste="${k}" ${p[k] ? 'checked' : ''}></label>`).join('')}</div>` : ''}
   ${v.notes ? `<div class="carte"><h3>Avis du critique : ${nb(v.note)} sur 5</h3><dl class="notes">${Object.entries(NOTES).map(([k, n]) => `<dt>${n}</dt><dd>${v.notes[k]}</dd>`).join('')}</dl>${v.conseil ? `<p style="margin-top:12px">${E(v.conseil)}</p>` : ''}${v.remarques.length ? `<details><summary style="min-height:44px;padding-top:10px">Ses ${v.remarques.length} remarques</summary><ul class="rem">${v.remarques.map((r) => `<li>${E(r.quoi)}<p class="doux" style="margin:2px 0 0">Plan ${r.plan} : « ${E(r.phrase)} »</p></li>`).join('')}</ul></details>` : ''}</div>` : ''}
   <div class="carte"><h3>Une consigne sur cette vidéo ?</h3><label class="champ" style="font-weight:400;margin:0">Ce que tu veux changer, ici ou pour les suivantes<textarea id="cons"></textarea></label><button class="btn" style="margin-top:12px" data-cons="${E(v.id)}">Envoyer la consigne</button></div>
   <div class="carte"><h3>Le texte</h3><p>${E(v.texte)}</p><p class="doux">${v.duree ? v.duree + ' secondes, ' : ''}${usd(v.cout)} dépensés</p></div></div></div>`;
@@ -137,7 +146,7 @@ document.addEventListener('click', async (ev) => {
     const v = video(d.part);
     if (pret?.id === v.id) { await copier(legende(v)); if (navigator.canShare?.({ files: [pret.f] })) navigator.share({ files: [pret.f] }).catch(() => {}); else { const a = document.createElement('a'); a.href = URL.createObjectURL(pret.f); a.download = pret.f.name; a.click(); avis('Vidéo enregistrée, légende copiée'); } return; }
     b.disabled = true; b.textContent = 'Préparation…';
-    try { const [u] = await signer([v.fichiers.pleine]), r = await fetch(u); if (!r.ok) throw new Error('fichier introuvable'); pret = { id: v.id, f: new File([await r.blob()], v.id.split('/')[1] + '.mp4', { type: 'video/mp4' }) }; if (b.isConnected) { b.textContent = 'Partager'; b.disabled = false; } } catch (e) { b.textContent = 'Préparer la vidéo'; b.disabled = false; avis('Ça n’a pas marché : ' + e.message); }
+    try { const [u] = await signer([v.fichiers.pleine]), r = await fetch(u); if (!r.ok) throw new Error('fichier introuvable'); pret = { id: v.id, f: new File([await r.blob()], compte(v).nom.normalize('NFD').replace(/[^A-Za-z]+/g, '') + '-' + v.id.split('/')[1] + '.mp4', { type: 'video/mp4' }) }; if (b.isConnected) { b.textContent = 'Partager pour ' + compte(v).nom; b.disabled = false; } } catch (e) { b.textContent = 'Préparer pour ' + compte(v).nom; b.disabled = false; avis('Ça n’a pas marché : ' + e.message); }
   } else if (b.id === 'actualiser') {
     const avant = resume().passage, texte = (x) => { const y = $('#actualiser'); if (y) { y.textContent = x; y.disabled = x !== 'Actualiser maintenant'; } };
     texte('La machine passe, environ une minute…');

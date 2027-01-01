@@ -31,3 +31,8 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.def
 #avis{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));display:grid;justify-items:center;pointer-events:none;z-index:9}#avis p{background:var(--turq);color:#0b2b33;font-weight:650;border-radius:12px;padding:12px 18px;margin:0}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .carte .l{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.carte .l strong{font-size:20px;white-space:nowrap}#frecharge{margin-top:6px}[hidden]{display:none!important}
+
+.compte{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:3px 10px 3px 3px;font-size:13px;font-weight:700;margin:8px 0 2px;max-width:100%}.vid .compte img,.suite .compte img,.compte img{width:22px;height:22px;aspect-ratio:1;border-radius:50%;object-fit:cover}
+.vid .compte+b{margin-top:2px}
+.bandeau{display:flex;align-items:center;gap:14px;border-radius:16px;padding:12px 16px;margin:10px 0 14px;font-size:14px;line-height:1.25}.bandeau img{width:52px;height:52px;border-radius:50%}.bandeau b{display:block;font-size:24px;font-weight:760}
+.poster{grid-template-columns:64px 1fr;margin-top:10px}.poster img:not(.compte img),.poster .vide{width:64px}.poster b{font-size:18px}
