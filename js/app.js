@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s), scene = $('#scene'), nav = $(
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CLE = 'regie_copie'; const copie = () => { try { return JSON.parse(localStorage.getItem(CLE)); } catch { return null; } };
 let D = copie() || { videos: [], etat: {}, ordres: [], releves: [] }, vue = 'accueil', filtre = 'tout', chaine = '', ouverte = null, pret = null;
-const ETATS = { prete: 'Prête', privee: 'Prête, en privé', retenue: 'Retenue par toi', programmee: 'Programmée', publiee: 'Publiée', bloquee: 'Bloquée', fabrication: 'En fabrication' };
+const ETATS = { validee: 'À poster', postee: 'Postée', prete: 'Prête', privee: 'Prête, en privé', retenue: 'Retenue par toi', programmee: 'Programmée', publiee: 'Publiée', bloquee: 'Bloquée', fabrication: 'En fabrication' };
 const RESEAUX = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
 const nb = (n) => Number(n || 0).toLocaleString('fr-FR'), usd = (n) => Number(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
 const quand = (d) => { const x = new Date(d), j = (t) => new Date(t).toLocaleDateString('fr-FR'), h = x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h '); const n = Date.now();
@@ -12,7 +12,7 @@ const quand = (d) => { const x = new Date(d), j = (t) => new Date(t).toLocaleDat
 const avis = (t) => { $('#avis').innerHTML = `<p>${E(t)}</p>`; clearTimeout(avis.t); avis.t = setTimeout(() => { $('#avis').innerHTML = ''; }, 4000); };
 const resume = () => D.etat.resume || { chaines: {}, alertes: [], depenses: {} }, reglages = () => D.etat.reglages || {}, postes = () => D.etat.postes || {};
 // YouTube publie seul à l'heure dite : on n'attend pas le passage suivant pour l'afficher.
-const sortie = (v) => (v.etat === 'programmee' && yt(v)?.prevue && new Date(yt(v).prevue) <= new Date() ? { ...v, etat: 'publiee' } : v);
+const sortie = (v) => (v.etat === 'programmee' && yt(v)?.prevue && new Date(yt(v).prevue) <= new Date() ? { ...v, etat: 'publiee' } : v.etat === 'validee' && postes()[v.id]?.tiktok ? { ...v, etat: 'postee' } : v);
 const videos = () => D.videos.filter((v) => !chaine || v.chaine === chaine).map(sortie);
 const yt = (v) => v.en_ligne?.youtube, attente = (id) => D.ordres.filter((o) => o.video === id && ['attente', 'en_cours'].includes(o.etat));
 
@@ -62,23 +62,24 @@ function ordresRecents() {
   return `<h2>Tes demandes</h2><div class="carte">${o.map((x) => { const v = D.videos.find((y) => y.id === x.video); return `<div style="padding:8px 0"><b>${NOMS[x.type]}</b>${v ? ' : ' + E(v.titre) : x.type === 'consigne' ? ' : ' + E(x.donnees.texte) : ''}<p class="doux" style="margin:0">${{ attente: 'En attente du prochain passage', en_cours: 'En cours', fait: E(x.retour || 'Fait'), echec: 'Échec : ' + E(x.retour) }[x.etat]}</p>${x.etat === 'attente' ? `<button class="retour" data-annuler="${x.id}">Annuler</button>` : ''}</div>`; }).join('')}</div>`;
 }
 function liste() {
-  const f = { tout: () => true, prete: (v) => ['prete', 'privee'].includes(v.etat), programmee: (v) => v.etat === 'programmee', publiee: (v) => v.etat === 'publiee', bloquee: (v) => ['bloquee', 'retenue', 'fabrication'].includes(v.etat) }, l = videos().filter(f[filtre]);
+  const f = { tout: () => true, prete: (v) => ['validee', 'prete', 'privee'].includes(v.etat), programmee: (v) => v.etat === 'programmee', publiee: (v) => ['publiee', 'postee'].includes(v.etat), bloquee: (v) => ['bloquee', 'retenue', 'fabrication'].includes(v.etat) }, l = videos().filter(f[filtre]);
   return `<h1>Vidéos</h1>${chaines()}<div class="puces">${[['tout', 'Toutes'], ['prete', 'Prêtes'], ['programmee', 'Programmées'], ['publiee', 'Publiées'], ['bloquee', 'À revoir']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${filtre === k}">${n} (${videos().filter(f[k]).length})</button>`).join('')}</div>
   ${l.length ? `<div class="grille">${l.map((v) => `<button class="vid" data-v="${E(v.id)}">${img(v)}<b>${E(v.titre)}</b><span class="etat ${v.etat}">${ETATS[v.etat]}</span></button>`).join('')}</div>` : '<p class="carte">Aucune vidéo ici pour l’instant.</p>'}`;
 }
-const legende = (v) => `${v.titre}\n\n${v.description}\n\n${v.mots_cles.map((m) => '#' + m).join(' ')}`;
+const legende = (v) => v.legende || `${v.titre}\n\n${v.description}\n\n${v.mots_cles.map((m) => '#' + m).join(' ')}`;
 const demainA = () => { const d = new Date(Date.now() + 864e5), h = reglages().heure || '17:30'; return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${h}`; };
 function fiche(v) {
   const y = yt(v), a = attente(v.id), p = postes()[v.id] || {}, NOTES = { accroche: 'Accroche', accord_image_texte: 'Accord image et texte', lisibilite: 'Lisibilité', rythme: 'Rythme', voix_et_musique: 'Voix et musique' };
   const publier = a.length ? `<p>Demande envoyée : ${NOMS[a[0].type].toLowerCase()}. La machine s’en occupe à son prochain passage.</p>${a[0].etat === 'attente' ? `<button class="btn clair" data-annuler="${a[0].id}">Annuler la demande</button>` : ''}`
     : ['prete', 'privee', 'retenue'].includes(v.etat) ? (v.etat === 'retenue' ? '<p>Elle ne sortira pas toute seule. Programme-la si tu changes d’avis.</p>' : '') + `<label class="champ" style="margin-top:0">Jour et heure<input type="datetime-local" id="heure" value="${demainA()}"></label><div class="rang" style="margin-top:12px"><button class="btn" data-prog="${E(v.id)}">Programmer</button></div>` + (v.etat === 'retenue' ? '' : `<button class="btn clair" style="margin-top:12px" data-retirer="${E(v.id)}" data-doux="1">Ne pas publier</button>`)
+    : ['validee', 'postee'].includes(v.etat) ? '<p>La publication YouTube n’est pas encore ouverte pour cette chaîne. Poste-la à la main sur TikTok et Instagram, juste en dessous.</p>'
     : v.etat === 'programmee' ? `<p>Sortie prévue ${quand(y.prevue)}.</p><button class="btn clair" data-retirer="${E(v.id)}" data-doux="1">Ne pas publier</button>`
     : v.etat === 'publiee' ? `<div class="rang"><a class="btn clair" style="text-align:center;text-decoration:none" href="${E(y.adresse)}" target="_blank" rel="noopener">Voir sur YouTube</a><button class="btn danger" data-retirer="${E(v.id)}">Repasser en privé</button></div>`
     : `<p>${v.etat === 'bloquee' ? 'Le critique bloque cette vidéo : ' + E(v.raisons.join(' ; ')) : 'La vidéo n’est pas terminée.'}</p>`;
   return `<button class="retour" data-o="videos">‹ Vidéos</button><h1>${E(v.titre)}</h1><p><span class="etat ${v.etat}">${ETATS[v.etat]}</span></p>
   <div class="fiche" style="margin-top:14px"><div>${v.fichiers.legere ? '<video controls playsinline preload="metadata"></video>' : '<p class="carte">Pas encore de fichier à regarder.</p>'}</div><div>
   <div class="carte"><h3>YouTube</h3>${publier}</div>
-  ${v.fichiers.pleine ? `<div class="carte"><h3>Les autres réseaux, à la main</h3><p class="doux">Prépare la vidéo, puis partage-la vers l’application voulue. La légende est copiée en même temps, il suffit de la coller.</p><div class="rang"><button class="btn" data-part="${E(v.id)}">Préparer la vidéo</button><button class="btn clair" data-copie="${E(v.id)}">Copier la légende</button></div>
+  ${v.fichiers.pleine ? `<div class="carte"><h3>Les autres réseaux, à la main</h3><p class="doux">Prépare la vidéo, puis partage-la vers l’application voulue. La légende est copiée en même temps, il suffit de la coller.</p><div class="rang"><button class="btn" data-part="${E(v.id)}">Préparer la vidéo</button><button class="btn clair" data-copie="${E(v.id)}">Copier la légende</button></div>${v.legende ? `<details><summary style="min-height:44px;padding-top:10px">Lire la légende</summary><p style="white-space:pre-line">${E(v.legende)}</p></details>` : ''}
   ${Object.entries(RESEAUX).map(([k, n]) => `<label class="inter"><span>Postée sur ${n}${p[k] ? `<br><span class="doux">${quand(p[k])}</span>` : ''}</span><input type="checkbox" data-poste="${k}" ${p[k] ? 'checked' : ''}></label>`).join('')}</div>` : ''}
   ${v.notes ? `<div class="carte"><h3>Avis du critique : ${nb(v.note)} sur 5</h3><dl class="notes">${Object.entries(NOTES).map(([k, n]) => `<dt>${n}</dt><dd>${v.notes[k]}</dd>`).join('')}</dl>${v.conseil ? `<p style="margin-top:12px">${E(v.conseil)}</p>` : ''}${v.remarques.length ? `<details><summary style="min-height:44px;padding-top:10px">Ses ${v.remarques.length} remarques</summary><ul class="rem">${v.remarques.map((r) => `<li>${E(r.quoi)}<p class="doux" style="margin:2px 0 0">Plan ${r.plan} : « ${E(r.phrase)} »</p></li>`).join('')}</ul></details>` : ''}</div>` : ''}
   <div class="carte"><h3>Une consigne sur cette vidéo ?</h3><label class="champ" style="font-weight:400;margin:0">Ce que tu veux changer, ici ou pour les suivantes<textarea id="cons"></textarea></label><button class="btn" style="margin-top:12px" data-cons="${E(v.id)}">Envoyer la consigne</button></div>
