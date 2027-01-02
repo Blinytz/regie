@@ -4,7 +4,7 @@ const $ = (s, r = document) => r.querySelector(s), scene = $('#scene'), nav = $(
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const CLE = 'regie_copie'; const copie = () => { try { return JSON.parse(localStorage.getItem(CLE)); } catch { return null; } };
 let D = copie() || { videos: [], etat: {}, ordres: [], releves: [] }, vue = 'accueil', filtre = 'tout', chaine = '', ouverte = null, pret = null;
-const ETATS = { validee: 'À poster', postee: 'Postée', prete: 'Prête', privee: 'Prête, en privé', retenue: 'Retenue par toi', programmee: 'Programmée', publiee: 'Publiée', bloquee: 'Bloquée', fabrication: 'En fabrication' };
+const ETATS = { regarder: 'À regarder avant', validee: 'À poster', postee: 'Postée', prete: 'Prête', privee: 'Prête, en privé', retenue: 'Retenue par toi', programmee: 'Programmée', publiee: 'Publiée', bloquee: 'Bloquée', fabrication: 'En fabrication' };
 const RESEAUX = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok' };
 const nb = (n) => Number(n || 0).toLocaleString('fr-FR'), usd = (n) => Number(n || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
 const quand = (d) => { const x = new Date(d), j = (t) => new Date(t).toLocaleDateString('fr-FR'), h = x.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', ' h '); const n = Date.now();
@@ -12,7 +12,7 @@ const quand = (d) => { const x = new Date(d), j = (t) => new Date(t).toLocaleDat
 const avis = (t) => { $('#avis').innerHTML = `<p>${E(t)}</p>`; clearTimeout(avis.t); avis.t = setTimeout(() => { $('#avis').innerHTML = ''; }, 4000); };
 const resume = () => D.etat.resume || { chaines: {}, alertes: [], depenses: {} }, reglages = () => D.etat.reglages || {}, postes = () => D.etat.postes || {};
 // YouTube publie seul à l'heure dite : on n'attend pas le passage suivant pour l'afficher.
-const sortie = (v) => (v.etat === 'programmee' && yt(v)?.prevue && new Date(yt(v).prevue) <= new Date() ? { ...v, etat: 'publiee' } : v.etat === 'validee' && postes()[v.id]?.tiktok ? { ...v, etat: 'postee' } : v);
+const sortie = (v) => (v.etat === 'programmee' && yt(v)?.prevue && new Date(yt(v).prevue) <= new Date() ? { ...v, etat: 'publiee' } : ['validee', 'regarder'].includes(v.etat) && postes()[v.id]?.tiktok ? { ...v, etat: 'postee' } : v);
 const videos = () => D.videos.filter((v) => !chaine || v.chaine === chaine).map(sortie);
 const yt = (v) => v.en_ligne?.youtube, attente = (id) => D.ordres.filter((o) => o.video === id && ['attente', 'en_cours'].includes(o.etat));
 
@@ -42,8 +42,8 @@ async function ordonner(type, video, donnees = {}) { await appel('/rest/v1/studi
 // À poster à la main aujourd'hui : une vidéo par compte, la plus ancienne qui attend.
 function aPoster() {
   const jour = (t) => new Date(t).toLocaleDateString('sv-SE'), auj = jour(Date.now()), fait = new Set(D.videos.filter((v) => v.poster_le && postes()[v.id]?.tiktok && jour(postes()[v.id].tiktok) === auj).map((v) => v.chaine)), r = {};
-  for (const v of videos().filter((x) => x.etat === 'validee' && x.poster_le && x.poster_le <= auj).sort((a, b) => a.poster_le.localeCompare(b.poster_le))) if (!fait.has(v.chaine)) r[v.chaine] ??= v;
-  const l = Object.values(r); return l.length ? `<h2>À poster aujourd’hui</h2>${l.map((v) => `<button class="carte suite poster" data-v="${E(v.id)}">${img(v)}<span>${pastille(v)}<b>${E(v.titre)}</b></span></button>`).join('')}` : '';
+  for (const v of videos().filter((x) => ['validee', 'regarder'].includes(x.etat) && x.poster_le && x.poster_le <= auj).sort((a, b) => !!b.actu - !!a.actu || a.poster_le.localeCompare(b.poster_le))) if (!fait.has(v.chaine)) r[v.chaine] ??= v;
+  const l = Object.values(r); return l.length ? `<h2>À poster aujourd’hui</h2>${l.map((v) => `<button class="carte suite poster" data-v="${E(v.id)}">${img(v)}<span>${pastille(v)}<b>${E(v.titre)}</b>${v.actu ? '<span class="etat programmee">Actualité</span> ' : ''}${v.etat === 'regarder' ? '<span class="etat">À regarder avant</span>' : ''}</span></button>`).join('')}` : '';
 }
 function accueil() {
   const r = resume(), v = videos(), prog = v.filter((x) => x.etat === 'programmee').sort((a, b) => yt(a).prevue.localeCompare(yt(b).prevue)), s = prog[0], c = Object.entries(r.chaines).filter(([k]) => !chaine || k === chaine), dep = r.depenses || {}, part = Math.min(100, 100 * (dep.mois || 0) / (dep.plafond || 5));
@@ -71,7 +71,7 @@ function ordresRecents() {
   return `<h2>Tes demandes</h2><div class="carte">${o.map((x) => { const v = D.videos.find((y) => y.id === x.video); return `<div style="padding:8px 0"><b>${NOMS[x.type]}</b>${v ? ' : ' + E(v.titre) : x.type === 'consigne' ? ' : ' + E(x.donnees.texte) : ''}<p class="doux" style="margin:0">${{ attente: 'En attente du prochain passage', en_cours: 'En cours', fait: E(x.retour || 'Fait'), echec: 'Échec : ' + E(x.retour) }[x.etat]}</p>${x.etat === 'attente' ? `<button class="retour" data-annuler="${x.id}">Annuler</button>` : ''}</div>`; }).join('')}</div>`;
 }
 function liste() {
-  const f = { tout: () => true, prete: (v) => ['validee', 'prete', 'privee'].includes(v.etat), programmee: (v) => v.etat === 'programmee', publiee: (v) => ['publiee', 'postee'].includes(v.etat), bloquee: (v) => ['bloquee', 'retenue', 'fabrication'].includes(v.etat) }, l = videos().filter(f[filtre]);
+  const f = { tout: () => true, prete: (v) => ['regarder', 'validee', 'prete', 'privee'].includes(v.etat), programmee: (v) => v.etat === 'programmee', publiee: (v) => ['publiee', 'postee'].includes(v.etat), bloquee: (v) => ['bloquee', 'retenue', 'fabrication'].includes(v.etat) }, l = videos().filter(f[filtre]);
   return `<h1>Vidéos</h1>${chaines()}<div class="puces">${[['tout', 'Toutes'], ['prete', 'Prêtes'], ['programmee', 'Programmées'], ['publiee', 'Publiées'], ['bloquee', 'À revoir']].map(([k, n]) => `<button data-f="${k}" aria-pressed="${filtre === k}">${n} (${videos().filter(f[k]).length})</button>`).join('')}</div>
   ${l.length ? `<div class="grille">${l.map((v) => `<button class="vid" data-v="${E(v.id)}">${img(v)}${pastille(v)}<b>${E(v.titre)}</b><span class="etat ${v.etat}">${ETATS[v.etat]}</span></button>`).join('')}</div>` : '<p class="carte">Aucune vidéo ici pour l’instant.</p>'}`;
 }
@@ -81,7 +81,7 @@ function fiche(v) {
   const y = yt(v), a = attente(v.id), p = postes()[v.id] || {}, NOTES = { accroche: 'Accroche', accord_image_texte: 'Accord image et texte', lisibilite: 'Lisibilité', rythme: 'Rythme', voix_et_musique: 'Voix et musique' };
   const publier = a.length ? `<p>Demande envoyée : ${NOMS[a[0].type].toLowerCase()}. La machine s’en occupe à son prochain passage.</p>${a[0].etat === 'attente' ? `<button class="btn clair" data-annuler="${a[0].id}">Annuler la demande</button>` : ''}`
     : ['prete', 'privee', 'retenue'].includes(v.etat) ? (v.etat === 'retenue' ? '<p>Elle ne sortira pas toute seule. Programme-la si tu changes d’avis.</p>' : '') + `<label class="champ" style="margin-top:0">Jour et heure<input type="datetime-local" id="heure" value="${demainA()}"></label><div class="rang" style="margin-top:12px"><button class="btn" data-prog="${E(v.id)}">Programmer</button></div>` + (v.etat === 'retenue' ? '' : `<button class="btn clair" style="margin-top:12px" data-retirer="${E(v.id)}" data-doux="1">Ne pas publier</button>`)
-    : ['validee', 'postee'].includes(v.etat) ? '<p>La publication YouTube n’est pas encore ouverte pour cette chaîne. Poste-la à la main sur TikTok et Instagram, juste en dessous.</p>'
+    : ['regarder', 'validee', 'postee'].includes(v.etat) ? '<p>La publication YouTube n’est pas encore ouverte pour cette chaîne. Poste-la à la main sur TikTok et Instagram, juste en dessous.</p>'
     : v.etat === 'programmee' ? `<p>Sortie prévue ${quand(y.prevue)}.</p><button class="btn clair" data-retirer="${E(v.id)}" data-doux="1">Ne pas publier</button>`
     : v.etat === 'publiee' ? `<div class="rang"><a class="btn clair" style="text-align:center;text-decoration:none" href="${E(y.adresse)}" target="_blank" rel="noopener">Voir sur YouTube</a><button class="btn danger" data-retirer="${E(v.id)}">Repasser en privé</button></div>`
     : `<p>${v.etat === 'bloquee' ? 'Le critique bloque cette vidéo : ' + E(v.raisons.join(' ; ')) : 'La vidéo n’est pas terminée.'}</p>`;
