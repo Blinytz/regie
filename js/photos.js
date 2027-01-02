@@ -35,7 +35,7 @@ async function jpeg(blob) {
 async function depuisCommons(lien) {
   let t; try { const u = new URL(lien); if (!/(^|\.)(wikimedia|wikipedia)\.org$/.test(u.hostname)) throw 0; t = decodeURIComponent(u.pathname + u.hash).match(/(?:File|Fichier|Datei|Archivo):([^#?]+)$/i)?.[1]
     || decodeURIComponent(u.searchParams.get('title') || '').match(/^(?:File|Fichier):(.+)$/i)?.[1]
-    || decodeURIComponent(u.pathname.match(/\/commons\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/]+)/)?.[1] || ''); }   // page du fichier, ou lien direct vers l’image catch { }
+    || decodeURIComponent(u.pathname.match(/\/commons\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/]+)/)?.[1] || ''); } catch { }
   if (!t) throw new Error('ce lien ne vient pas de Wikimedia Commons, ou ne mène pas à une photo');
   const q = new URLSearchParams({ action: 'query', titles: 'File:' + t, prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: 1600, format: 'json', origin: '*' });
   const i = Object.values((await (await fetch('https://commons.wikimedia.org/w/api.php?' + q)).json()).query?.pages || {})[0]?.imageinfo?.[0]; if (!i) throw new Error('photo introuvable sur Wikimedia Commons');
