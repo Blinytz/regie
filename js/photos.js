@@ -18,7 +18,7 @@ export function ecranPhotos(manquants = []) {
   return `<h1>Photos</h1><p class="doux">Les visages à montrer dans les vidéos. Chaque photo ajoutée ici resservira à chaque fois qu’on parle de la personne.</p>
   ${reste.length ? `<h2>Il me faut</h2>${reste.map((n) => `<div class="carte" style="margin-top:10px"><h3>${E(n)}</h3><div class="rang"><a class="btn clair lien" href="${E(commons(n))}" target="_blank" rel="noopener">Chercher une photo</a><button class="btn" data-pour="${E(n)}">Ajouter</button></div></div>`).join('')}` : ''}
   <h2>Ajouter une photo</h2><form id="fphoto" class="carte"><label class="champ" style="margin-top:0">Qui est sur la photo ?<input name="personne" list="gens" value="${E(nom)}" required minlength="2" maxlength="80" autocomplete="off"></label><datalist id="gens">${[...new Set([...gens, ...attendus])].map((n) => `<option value="${E(n)}">`).join('')}</datalist>
-  <label class="champ">Lien de la page Wikimedia Commons<input name="page" type="url" inputmode="url" placeholder="https://commons.wikimedia.org/wiki/File:…"></label><p class="doux" style="margin-top:6px">Le lien suffit : la photo, l’auteur et la licence sont repris tout seuls.</p>
+  <label class="champ">Lien Wikimedia Commons<input name="page" type="url" inputmode="url" placeholder="https://commons.wikimedia.org/wiki/File:…"></label><p class="doux" style="margin-top:6px">Le lien de la page ou celui de l’image, les deux marchent. La photo, l’auteur et la licence sont repris tout seuls.</p>
   <details><summary style="min-height:44px;padding-top:12px">Ou envoyer un fichier</summary><label class="champ" style="margin-top:4px">Photos<input name="fichiers" type="file" accept="image/*" multiple></label><label class="champ">Auteur<input name="auteur" maxlength="120"></label><label class="champ">Licence<select name="licence"><option value="">Je ne sais pas</option><option>Public domain</option><option>CC0</option><option>CC BY 2.0</option><option>CC BY 4.0</option><option>CC BY-SA 2.0</option><option>CC BY-SA 3.0</option><option>CC BY-SA 4.0</option></select></label><p class="doux" style="margin-top:6px">Sans auteur ni licence, la photo reste ici mais ne sera pas montée.</p></details>
   <button class="btn" style="margin-top:16px;width:100%">Ajouter</button></form>
   ${gens.map((g) => `<h2>${E(g)}</h2><div class="visages">${liste.filter((x) => x.personne === g).map((x) => `<figure><img src="${E(urls[x.chemin]?.u || '')}" alt="${E(g)}" loading="lazy"><figcaption>${x.licence && x.auteur ? E(x.auteur) + ', ' + E(x.licence) : '<b class="err">Crédit manquant</b>'}</figcaption><button class="btn clair" data-oter="${x.id}">Retirer</button></figure>`).join('')}</div>`).join('') || '<p class="doux" style="margin-top:16px">Aucune photo pour l’instant.</p>'}`;
@@ -33,12 +33,14 @@ async function jpeg(blob) {
   } finally { URL.revokeObjectURL(u); }
 }
 async function depuisCommons(lien) {
-  let t; try { const u = new URL(lien); if (!/(^|\.)(wikimedia|wikipedia)\.org$/.test(u.hostname)) throw 0; t = decodeURIComponent(u.pathname + u.hash).match(/(?:File|Fichier|Datei|Archivo):([^#?]+)$/i)?.[1]; } catch { }
-  if (!t) throw new Error('ouvre la photo sur Wikimedia Commons, puis copie l’adresse de sa page');
+  let t; try { const u = new URL(lien); if (!/(^|\.)(wikimedia|wikipedia)\.org$/.test(u.hostname)) throw 0; t = decodeURIComponent(u.pathname + u.hash).match(/(?:File|Fichier|Datei|Archivo):([^#?]+)$/i)?.[1]
+    || decodeURIComponent(u.searchParams.get('title') || '').match(/^(?:File|Fichier):(.+)$/i)?.[1]
+    || decodeURIComponent(u.pathname.match(/\/commons\/(?:thumb\/)?[0-9a-f]\/[0-9a-f]{2}\/([^/]+)/)?.[1] || ''); }   // page du fichier, ou lien direct vers l’image catch { }
+  if (!t) throw new Error('ce lien ne vient pas de Wikimedia Commons, ou ne mène pas à une photo');
   const q = new URLSearchParams({ action: 'query', titles: 'File:' + t, prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: 1600, format: 'json', origin: '*' });
   const i = Object.values((await (await fetch('https://commons.wikimedia.org/w/api.php?' + q)).json()).query?.pages || {})[0]?.imageinfo?.[0]; if (!i) throw new Error('photo introuvable sur Wikimedia Commons');
   const m = i.extmetadata || {}, licence = texte(m.LicenseShortName?.value); if (!LIBRE.test(licence)) throw new Error(`licence « ${licence || 'inconnue'} » : on ne peut pas l’utiliser`);
-  const r = await fetch(i.thumburl || i.url); if (!r.ok) throw new Error('téléchargement refusé');
+  let r = await fetch(i.thumburl || i.url).catch(() => null); if (!r?.ok) r = await fetch(i.url); if (!r.ok) throw new Error('téléchargement refusé');
   return { blob: await r.blob(), titre: t.replace(/_/g, ' '), page: i.descriptionurl, licence, auteur: texte(m.Artist?.value).slice(0, 200) || 'Auteur inconnu' };
 }
 async function ranger(personne, p) {
