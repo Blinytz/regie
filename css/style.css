@@ -36,3 +36,5 @@ table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}.def
 .vid .compte+b{margin-top:2px}
 .bandeau{display:flex;align-items:center;gap:14px;border-radius:16px;padding:12px 16px;margin:10px 0 14px;font-size:14px;line-height:1.25}.bandeau img{width:52px;height:52px;border-radius:50%}.bandeau b{display:block;font-size:24px;font-weight:760}
 .poster{grid-template-columns:64px 1fr;margin-top:10px}.poster img:not(.compte img),.poster .vide{width:64px}.poster b{font-size:18px}
+.visages{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 12px;margin-top:10px}.visages figure{margin:0;min-width:0;display:flex;flex-direction:column;gap:6px}.visages img{width:100%;aspect-ratio:1;object-fit:cover;object-position:50% 20%;border-radius:12px;background:var(--haut)}.visages figcaption{font-size:13px;color:var(--doux);overflow-wrap:anywhere;flex:1}.visages .err{margin:0}a.lien{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+#onglets button{min-width:0;font-size:12px}

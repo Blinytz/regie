@@ -1,4 +1,5 @@
 import { SERVEUR, appel, connexion, deconnexion, estConnecte } from './serveur.js';
+import { chargerPhotos, ecranPhotos, brancherPhotos } from './photos.js';
 const FACTURATION = 'https://aistudio.google.com/billing';
 const $ = (s, r = document) => r.querySelector(s), scene = $('#scene'), nav = $('#onglets');
 const E = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,7 +36,7 @@ async function charger() {
   D = { videos: v.map((x) => ({ id: x.id, chaine: x.chaine, ...x.donnees })), etat: Object.fromEntries(e.map((x) => [x.cle, x.donnees])), ordres: o, releves: r };
   try { localStorage.setItem(CLE, JSON.stringify(D)); } catch {}
 }
-async function rafraichir() { try { await charger(); if (!document.activeElement?.matches('input,textarea,select') && !(ouverte && $('video') && !$('video').paused)) dessiner(); } catch (e) { if (!estConnecte()) dessiner(); else if (e.status) avis('Lecture impossible : ' + e.message); } }
+async function rafraichir() { try { await charger(); if (!document.activeElement?.matches('input,textarea,select') && !(ouverte && $('video') && !$('video').paused) && vue !== 'photos') dessiner(); } catch (e) { if (!estConnecte()) dessiner(); else if (e.status) avis('Lecture impossible : ' + e.message); } }
 const ecrireEtat = async (cle, donnees) => { await appel('/rest/v1/studio_etat', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates' }, body: JSON.stringify({ cle, donnees, maj: new Date().toISOString() }) }); D.etat[cle] = donnees; };
 async function ordonner(type, video, donnees = {}) { await appel('/rest/v1/studio_ordres', { method: 'POST', body: JSON.stringify({ type, video, donnees }) }); await charger(); }
 
@@ -118,18 +119,18 @@ function entree(err = '') {
   nav.hidden = true; scene.innerHTML = `<form class="connexion" id="cx"><h1>Studio</h1><p class="doux">Connecte-toi pour continuer.</p><label class="champ">E-mail<input id="mel" type="email" autocomplete="username" required></label><label class="champ">Mot de passe<input id="mdp" type="password" autocomplete="current-password" required></label><button class="btn" style="width:100%;margin-top:20px">Se connecter</button>${err ? `<p class="err" role="alert">${E(err)}</p>` : ''}</form>`;
   $('#cx').onsubmit = async (e) => { e.preventDefault(); const b = $('#cx button'); b.disabled = true; try { await connexion($('#mel').value.trim(), $('#mdp').value); await charger(); dessiner(); } catch (x) { entree(x.message); } };
 }
-const I = { accueil: ['Accueil', '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'], videos: ['Vidéos', '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="m10.500 9 4 3-4 3z"/>'], chiffres: ['Chiffres', '<path d="M5 20V11M12 20V4M19 20v-6"/>'], reglages: ['Réglages', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'] };
+const I = { accueil: ['Accueil', '<path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z"/>'], videos: ['Vidéos', '<rect x="6" y="3" width="12" height="18" rx="2"/><path d="m10.500 9 4 3-4 3z"/>'], chiffres: ['Chiffres', '<path d="M5 20V11M12 20V4M19 20v-6"/>'], photos: ['Photos', '<rect x="3" y="5" width="18" height="15" rx="2"/><circle cx="12" cy="11" r="2.6"/><path d="M7 20c.6-3 2.500-4.500 5-4.500s4.400 1.500 5 4.500"/>'], reglages: ['Réglages', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'] };
 function dessiner(haut) {
   if (!estConnecte()) return entree();
   const v = ouverte && D.videos.map(sortie).find((x) => x.id === ouverte); if (ouverte && !v) ouverte = null;
   nav.hidden = false; nav.innerHTML = Object.entries(I).map(([k, [n, p]]) => `<button data-o="${k}" ${(v ? 'videos' : vue) === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>${n}</button>`).join('');
-  scene.innerHTML = v ? fiche(v) : { accueil, videos: liste, chiffres, reglages: ecranReglages }[vue](); affiches(); if (haut) scrollTo(0, 0);
+  scene.innerHTML = v ? fiche(v) : { accueil, videos: liste, chiffres, photos: () => ecranPhotos(resume().visages), reglages: ecranReglages }[vue](); affiches(); if (haut) scrollTo(0, 0);
   if ($('#notif')) abonnement().then((a) => { if ($('#notif')) $('#notif').checked = !!a && Notification.permission === 'granted'; }).catch(() => {});
   if (v?.fichiers.legere) signer([v.fichiers.legere, v.fichiers.affiche]).then(([u, a]) => { const x = $('video'); if (x && ouverte === v.id && u) { if (a) x.poster = a; x.src = u; } }).catch(() => avis('Vidéo indisponible hors connexion'));
 }
 const aller = (h) => { if (location.hash !== h) location.hash = h; else lire(); };
-function lire() { const h = decodeURIComponent(location.hash.slice(1)); if (h.startsWith('v/')) ouverte = h.slice(2); else { ouverte = null; vue = I[h] ? h : 'accueil'; } pret = null; dessiner(true); }
-addEventListener('hashchange', lire);
+function lire() { const h = decodeURIComponent(location.hash.slice(1)); if (h.startsWith('v/')) ouverte = h.slice(2); else { ouverte = null; vue = I[h] ? h : 'accueil'; } pret = null; dessiner(true); if (vue === 'photos' && !ouverte && estConnecte()) chargerPhotos().then(() => { if (vue === 'photos' && !document.activeElement?.matches('input,select')) dessiner(); }).catch((e) => avis('Photos illisibles : ' + e.message)); }
+addEventListener('hashchange', lire); brancherPhotos(() => dessiner(), avis);
 const essai = async (b, f, ok) => { b.disabled = true; try { await f(); if (ok) avis(ok); dessiner(); } catch (e) { b.disabled = false; avis('Ça n’a pas marché : ' + e.message); } };
 const copier = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { return false; } };
 document.addEventListener('click', async (ev) => {
